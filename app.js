@@ -4,7 +4,7 @@
 
 /* ===== Настройки ===== */
 const CONFIG = {
-  contactUsername: 'ZloyDoctorius' // Telegram-username продавца, без «@»
+  contactUsername: 'g179p' // Telegram-username продавца, без «@»
 };
 
 /* ===== Размер порции «Показать ещё» (только в памяти сессии) ===== */
@@ -20,26 +20,54 @@ const CATEGORY_EMOJI = {
 
 const DEFAULT_EMOJI = '📦';
 
-/* ===== Медиа: одно изображение с ленивой загрузкой или эмодзи-заглушка ===== */
-
-/* Размеры контейнера (1x — width/height) и запроса картинки (2x, ≤640) */
-const MEDIA_SIZES = {
-  'brand-img':      { box: 160, src: 320 }, // карточка бренда на главном экране
-  'brand-head-img': { box: 240, src: 480 }, // шапка окна бренда (#brandModal)
-  'modal-media':    { box: 240, src: 480 }  // модалка деталей (#detailModal)
-};
-
-function mediaSizeFor(sizeClass) {
-  const key = String(sizeClass || '').trim();
-  return MEDIA_SIZES[key] || MEDIA_SIZES['brand-img'];
-}
-
-/* Эмодзи-заглушка: эмодзи товара, иначе по категории */
+/* ===== Медиа: изображение или эмодзи-заглушка ===== */
 function buildEmojiEl(item, sizeClass) {
   const span = document.createElement('span');
   span.className = 'media-emoji' + (sizeClass ? ' ' + sizeClass : '');
   span.textContent = item.emoji || CATEGORY_EMOJI[item.category] || DEFAULT_EMOJI;
   return span;
+}
+
+/*
+ * buildMediaEl(item, sizeClass):
+ * - image — непустая строка: создаём <img> с lazy-загрузкой, без referrer,
+ *   width/height = 80 (карточка) или 120 (модалка), alt = item.name.
+ *   До загрузки — класс .img-loading (opacity 0), после 'load' — .img-loaded
+ *   (opacity 1, переход 0.2s). При ошибке заменяет себя эмодзи-заглушкой
+ *   с dataset.fallback='1' (повторно не грузим).
+ * - 'http://' (не https) — сразу эмодзи-фолбэк, небезопасный контент не грузим.
+ * - иначе — span.media-emoji.
+ */
+function buildMediaEl(item, sizeClass) {
+  const rawImage = typeof item.image === 'string' ? item.image.trim() : '';
+  const isModal = sizeClass && String(sizeClass).indexOf('modal') !== -1;
+  const dim = isModal ? 120 : 80;
+
+  // Небезопасный http:// — не грузим, сразу эмодзи-фолбэк
+  if (rawImage.indexOf('http://') === 0) {
+    return emojiFallback(item, sizeClass);
+  }
+
+  if (rawImage !== '') {
+    const img = document.createElement('img');
+    img.className = (sizeClass || '') + ' img-loading';
+    img.src = rawImage;
+    img.alt = item.name != null ? String(item.name) : '';
+    img.width = dim;
+    img.height = dim;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('load', function () {
+      this.classList.remove('img-loading');
+      this.classList.add('img-loaded');
+    }, false);
+    img.addEventListener('error', function () {
+      img.replaceWith(emojiFallback(item, sizeClass));
+    }, false);
+    return img;
+  }
+  return buildEmojiEl(item, sizeClass);
 }
 
 /* Эмодзи-фолбэк с пометкой, что картинка не загружалась */
@@ -49,196 +77,6 @@ function emojiFallback(item, sizeClass) {
   return el;
 }
 
-/*
- * optimizedImageUrl(url, width, height) — чистая функция.
- * Для хостинга picsum.photos приводит размеры к нужным (2x от контейнера):
- *   https://picsum.photos/seed/<seed>/<w>/<h> и https://picsum.photos/<w>/<h>.
- * Ограничение — не больше 640. Для остальных хостов возвращает URL как есть.
- * Query-параметры и #якоря не теряются.
- */
-function optimizedImageUrl(url, width, height) {
-  if (typeof url !== 'string' || url === '') return url;
-
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch (e) {
-    return url;
-  }
-  if (parsed.protocol !== 'https:' || parsed.hostname !== 'picsum.photos') return url;
-
-  const MAX = 640;
-  const w = Math.min(MAX, Math.max(1, Math.round(Number(width) || 0)));
-  const h = Math.min(MAX, Math.max(1, Math.round(Number(height) || 0)));
-  if (!w || !h) return url;
-
-  const isNum = (s) => /^\d+$/.test(s);
-  const segments = parsed.pathname.split('/').filter((s) => s !== '');
-
-  // /seed/<seed>/<w>/<h>
-  if (segments.length === 4 && segments[0] === 'seed' &&
-      isNum(segments[2]) && isNum(segments[3])) {
-    parsed.pathname = '/seed/' + segments[1] + '/' + w + '/' + h;
-    return parsed.toString();
-  }
-
-  // /<w>/<h>
-  if (segments.length === 2 && isNum(segments[0]) && isNum(segments[1])) {
-    parsed.pathname = '/' + w + '/' + h;
-    return parsed.toString();
-  }
-
-  return url;
-}
-
-/*
- * imageHosts(items) — чистая функция: до 3 уникальных https-хостов
- * изображений из данных (для предварительного прогрева соединений).
- */
-function imageHosts(items) {
-  const out = [];
-  const list = Array.isArray(items) ? items : [];
-
-  list.forEach((item) => {
-    if (!item || typeof item !== 'object') return;
-    const raw = typeof item.image === 'string' ? item.image.trim() : '';
-    if (raw.indexOf('https://') !== 0) return;
-
-    let host = '';
-    try {
-      host = new URL(raw).hostname;
-    } catch (e) {
-      return;
-    }
-    if (host && out.indexOf(host) === -1 && out.length < 3) out.push(host);
-  });
-
-  return out;
-}
-
-/* Прогрев соединений: <link rel="preconnect" crossorigin> к найденным хостам */
-function warmImageHosts(items) {
-  if (!document.head) return;
-  imageHosts(items).forEach((host) => {
-    if (document.head.querySelector('link[rel="preconnect"][data-host="' + host + '"]')) return;
-    const link = document.createElement('link');
-    link.rel = 'preconnect';
-    link.href = 'https://' + host;
-    link.crossOrigin = 'anonymous';
-    link.dataset.host = host;
-    document.head.appendChild(link);
-  });
-}
-
-/* ===== Ленивая подгрузка: data-src → src при приближении к окну просмотра ===== */
-let mediaObserver = null;
-let mediaObserverReady = false;
-
-/*
- * loadLazyImage(img): переносит data-src в src только один раз.
- * Повторно не грузим — защита от перерисовок через dataset.loaded.
- */
-function loadLazyImage(img) {
-  if (!img || img.dataset.loaded === '1') return;
-  const url = img.dataset.src;
-  if (!url) return;
-  img.dataset.loaded = '1';
-  img.src = url;
-}
-
-/* Единый IntersectionObserver с rootMargin 300px; при отсутствии — грузим сразу */
-function getMediaObserver() {
-  if (mediaObserverReady) return mediaObserver;
-  mediaObserverReady = true;
-
-  if (typeof IntersectionObserver !== 'function') {
-    mediaObserver = null;
-    return null;
-  }
-
-  mediaObserver = new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) {
-      if (!entry.isIntersecting) return;
-      mediaObserver.unobserve(entry.target);
-      loadLazyImage(entry.target);
-    });
-  }, { rootMargin: '300px 0px' });
-
-  return mediaObserver;
-}
-
-/* Контейнер медиа: квадрат 1/1 с фоновой shimmer-заглушкой (см. style.css) */
-function buildMediaHolder() {
-  const holder = document.createElement('div');
-  holder.className = 'media-holder';
-  return holder;
-}
-
-/*
- * buildMediaEl(item, sizeClass, options) — единая фабрика медиа.
- * Возвращает контейнер .media-holder (aspect-ratio 1/1, фоновая заглушка),
- * внутри — либо <img> с ленивой загрузкой, либо span.media-emoji.
- * Используется только там, где фото есть по дизайну: карточка бренда,
- * шапка окна бренда и модалка деталей (список вкусов фото не показывает).
- *
- * options.priority === true → fetchpriority="high" (первые 4 карточки экрана),
- * иначе fetchpriority="low".
- *
- * <img> создаётся без src: адрес лежит в data-src и подставляется лениво тем,
- * кто первым «увидит» элемент (IntersectionObserver, rootMargin 300px), после
- * чего data-src удаляется. До загрузки — .img-loading (opacity 0), после
- * 'load' — .img-loaded (плавное появление). http:// (не https) и ошибка
- * загрузки → эмодзи-фолбэк с dataset.fallback='1' без повторных попыток.
- */
-function buildMediaEl(item, sizeClass, options) {
-  const size = mediaSizeFor(sizeClass);
-  const rawImage = typeof item.image === 'string' ? item.image.trim() : '';
-  const holder = buildMediaHolder();
-
-  // Пустая ссылка — сразу эмодзи
-  if (rawImage === '') {
-    holder.appendChild(buildEmojiEl(item, sizeClass));
-    return holder;
-  }
-
-  // Небезопасный http:// — не грузим, сразу эмодзи-фолбэк
-  if (rawImage.indexOf('http://') === 0) {
-    holder.appendChild(emojiFallback(item, sizeClass));
-    return holder;
-  }
-
-  const img = document.createElement('img');
-  img.className = (sizeClass || '') + ' img-loading';
-  img.alt = item.name != null ? String(item.name) : '';
-  img.width = size.box;
-  img.height = size.box;
-  img.setAttribute('loading', 'lazy');
-  img.setAttribute('decoding', 'async');
-  img.setAttribute('draggable', 'false');
-  img.setAttribute('fetchpriority', (options && options.priority) ? 'high' : 'low');
-  img.setAttribute('referrerpolicy', 'no-referrer');
-  img.dataset.src = optimizedImageUrl(rawImage, size.src, size.src);
-
-  img.addEventListener('load', function () {
-    this.classList.remove('img-loading');
-    this.classList.add('img-loaded');
-    if (this.dataset) delete this.dataset.src;
-  }, false);
-
-  img.addEventListener('error', function () {
-    const fb = emojiFallback(item, sizeClass);
-    if (typeof this.replaceWith === 'function') this.replaceWith(fb);
-  }, false);
-
-  holder.appendChild(img);
-
-  const observer = getMediaObserver();
-  if (observer) observer.observe(img);
-  else loadLazyImage(img); // IntersectionObserver недоступен — грузим сразу
-
-  return holder;
-}
-
 /* ===== Ключи localStorage (только личные настройки пользователя) ===== */
 const FAVS_KEY = 'vape_favs';        // JSON-массив id избранных товаров
 const THEME_KEY = 'vape_theme';      // 'dark' | 'light'
@@ -246,19 +84,16 @@ const THEME_KEY = 'vape_theme';      // 'dark' | 'light'
 /* ===== Состояние ===== */
 /* Всё, кроме favs и theme, живёт только в памяти текущей сессии */
 const state = {
-  products: [],        // все товары (вкусы) из products.json
-  brands: [],          // сгруппированные бренды (результат groupByBrand)
+  products: [],        // все товары из products.json
   search: '',          // текущий запрос
   category: 'Все',     // активная категория
   brand: 'Все бренды', // активный бренд (второй ряд чипов)
   favOnly: false,      // чип «Избранное»
   inStockOnly: false,  // toggle-чип «В наличии»
-  limit: PAGE_SIZE,    // сколько брендов показано («Показать ещё»)
+  limit: PAGE_SIZE,    // сколько записей показано («Показать ещё»)
   sig: '',             // подпись фильтров: при смене лимит сбрасывается
   cart: new Map(),     // id товара -> количество
-  favs: new Set(loadFavs()),      // id избранных товаров
-  openBrandId: null,   // бренд, открытый в #brandModal ('' нет открытого окна)
-  brandShowAll: false  // локально в окне бренда: показать все вкусы без фильтров
+  favs: new Set(loadFavs())       // id избранных товаров
 };
 
 /* ===== Telegram WebApp ===== */
@@ -273,15 +108,17 @@ const searchInput = document.getElementById('searchInput');
 const searchClear = document.getElementById('searchClear');
 const resetBtn = document.getElementById('resetBtn');
 const countLabel = document.getElementById('countLabel');
-const cartBtn = document.getElementById('cartBtn');
-const cartBadgeEl = document.getElementById('cartBadge');
-const cartModal = document.getElementById('cartModal');
-const cartCloseBtn = document.getElementById('cartCloseBtn');
-const cartModalBody = document.getElementById('cartModalBody');
-const cartModalCountEl = document.getElementById('cartModalCount');
+const cartButton = document.getElementById('cartButton');
+const cartCountEl = document.getElementById('cartCount');
+const cartBarEl = document.getElementById('cartBar');
+const cartItemsEl = document.getElementById('cartItems');
+const cartTotalEl = document.getElementById('cartTotal');
+const sendOrderButton = document.getElementById('sendOrderButton');
+const clearCartButton = document.getElementById('clearCartButton');
 const toastEl = document.getElementById('toast');
 const luckyBtn = document.getElementById('luckyBtn');
 const themeToggle = document.getElementById('themeToggle');
+const statsBtn = document.getElementById('statsBtn');
 const exportBtn = document.getElementById('exportBtn');
 
 const toTopBtn = document.getElementById('toTop');
@@ -295,9 +132,9 @@ const emptyResetBtn = document.getElementById('emptyResetBtn');
 const detailModal = document.getElementById('detailModal');
 const detailCloseBtn = document.getElementById('detailCloseBtn');
 const detailBody = document.getElementById('detailBody');
-const brandModal = document.getElementById('brandModal');
-const brandCloseBtn = document.getElementById('brandCloseBtn');
-const brandModalBody = document.getElementById('brandModalBody');
+const statsModal = document.getElementById('statsModal');
+const statsCloseBtn = document.getElementById('statsCloseBtn');
+const statsBody = document.getElementById('statsBody');
 
 /* Данные каталога изменяются только через products.json на GitHub */
 
@@ -336,16 +173,6 @@ function restoreScroll() {
   } catch (e) {
     try { window.scrollTo(0, savedScrollY); } catch (e2) {}
   }
-}
-
-/* Восстанавливаем скролл, только если не осталось открытых модалок */
-function maybeRestoreScroll() {
-  const anyOpen =
-    (detailModal && detailModal.classList.contains('open')) ||
-    (brandModal && brandModal.classList.contains('open')) ||
-    (cartModal && cartModal.classList.contains('open'));
-  if (anyOpen) return;
-  restoreScroll();
 }
 
 /* Возвращает массив активных фильтров: { label, clear } */
@@ -400,7 +227,9 @@ function renderActiveFilters() {
     x.addEventListener('click', () => {
       haptic('light');
       tag.clear();
-      refreshViews();
+      renderChips();
+      renderChips2();
+      renderCatalog();
     });
 
     chip.append(label, x);
@@ -470,8 +299,7 @@ function scrollToCatalog() {
 /* ===== Горячие клавиши (десктоп) ===== */
 function closeTopModal() {
   if (detailModal && detailModal.classList.contains('open')) { closeDetail(); return true; }
-  if (brandModal && brandModal.classList.contains('open')) { closeBrandModal(); return true; }
-  if (cartModal && cartModal.classList.contains('open')) { closeCart(); return true; }
+  if (statsModal && statsModal.classList.contains('open')) { closeStats(); return true; }
   return false;
 }
 
@@ -513,7 +341,7 @@ function handleHotkey(event) {
 
 /* ===== Поделиться ссылкой на каталог ===== */
 async function shareCatalog() {
-  const ok = await copyText("t.me/sibir_distro_bot/start");
+  const ok = await copyText(location.href);
   showToast(ok ? 'Ссылка скопирована' : 'Не удалось скопировать ссылку');
 }
 
@@ -534,15 +362,12 @@ async function refreshCatalog() {
       showToast('Не удалось обновить: ошибка в файле products.json');
       return;
     }
-    applyProducts(parsed.data);
+    state.products = parsed.data;
     renderChips();
     renderChips2();
     renderCatalog();
-    renderBrandModal();
-    showToast('Каталог обновлён: ' + state.brands.length + ' ' +
-      plural(state.brands.length, ['бренд', 'бренда', 'брендов']) + ' · ' +
-      state.products.length + ' ' +
-      plural(state.products.length, ['вкус', 'вкуса', 'вкусов']));
+    showToast('Каталог обновлён: ' + state.products.length + ' ' +
+      plural(state.products.length, 'запись', 'записи', 'записей'));
   } catch (err) {
     showToast('Не удалось обновить: ' + (err && err.message ? err.message : 'неизвестная ошибка'));
   } finally {
@@ -575,13 +400,17 @@ function toggleFav(id) {
   else state.favs.add(id);
   saveFavs();
   haptic('light');
-  refreshViews();
+  renderChips();
+  renderCatalog();
   // Анимация «сердечко наполнилось» (0.3s)
   if (!wasFav) {
-    const btn = document.querySelector('.fav-btn[data-id="' + id + '"]');
-    if (btn) {
-      btn.classList.add('pop');
-      setTimeout(function () { btn.classList.remove('pop'); }, 320);
+    const card = catalogEl.querySelector('.card[data-id="' + id + '"]');
+    if (card) {
+      const btn = card.querySelector('.fav-btn');
+      if (btn) {
+        btn.classList.add('pop');
+        setTimeout(function () { btn.classList.remove('pop'); }, 320);
+      }
     }
   }
 }
@@ -608,23 +437,22 @@ function initTelegram() {
     if (value) document.documentElement.style.setProperty(cssVar, value);
   });
 
-  // BackButton: модалки по очереди (детали → бренд → корзина),
-  // иначе закрытие приложения
+  // BackButton: модалки по очереди, иначе корзина / закрытие приложения
   if (tg.BackButton) {
     tg.BackButton.onClick(() => {
       if (detailModal.classList.contains('open')) {
         closeDetail();
         return;
       }
-      if (brandModal && brandModal.classList.contains('open')) {
-        closeBrandModal();
+      if (statsModal.classList.contains('open')) {
+        closeStats();
         return;
       }
-      if (cartModal && cartModal.classList.contains('open')) {
-        closeCart();
-        return;
-      }
-      if (typeof tg.close === 'function') {
+      if (state.cart.size > 0) {
+        state.cart.clear();
+        renderAll();
+        showToast('Корзина очищена');
+      } else if (typeof tg.close === 'function') {
         tg.close();
       }
     });
@@ -675,8 +503,10 @@ function normalizeItems(raw) {
       brand: typeof item.brand === 'string' ? item.brand : '',
       category: (typeof item.category === 'string' && item.category.trim() !== '') ? item.category : 'Другое',
       price: num(item.price),
+      oldPrice: num(item.oldPrice),
       description: typeof item.description === 'string' ? item.description : '',
       image: typeof item.image === 'string' ? item.image : '',
+      badge: typeof item.badge === 'string' ? item.badge : '',
       emoji: typeof item.emoji === 'string' ? item.emoji : '',
       available: item.available !== false
     });
@@ -703,12 +533,6 @@ function parseJsonFile(text, filename) {
   return { ok: true, data: normalizeItems(data) };
 }
 
-/* Единая точка применения данных: сырые товары + сгруппированные бренды */
-function applyProducts(list) {
-  state.products = list;
-  state.brands = groupByBrand(list);
-}
-
 /* ===== Загрузка товаров ===== */
 async function loadProducts() {
   showLoader(true);
@@ -724,19 +548,18 @@ async function loadProducts() {
       return;
     }
     state.products = parsed.data;
-    warmImageHosts(parsed.data);
   } catch (err) {
     showLoader(false);
     showLoadError(err && err.message ? err.message : 'неизвестная ошибка', false);
     return;
   }
-  state.brands = groupByBrand(state.products);
   showLoader(false);
   hideSkeleton();
   renderChips();
   renderChips2();
   renderCatalog();
 }
+
 function showLoadError(message, isParseError) {
   hideSkeleton();
   catalogEl.replaceChildren();
@@ -780,10 +603,10 @@ function renderChips() {
   const favLabel = document.createElement('span');
   favLabel.textContent = '❤ Избранное';
   favChip.appendChild(favLabel);
-  const favCount = document.createElement('span');
-  favCount.className = 'chip-num';
-  favCount.textContent = state.favs.size;
-  favChip.appendChild(favCount);
+  const favBadge = document.createElement('span');
+  favBadge.className = 'chip-badge';
+  favBadge.textContent = state.favs.size;
+  favChip.appendChild(favBadge);
   chipsEl.appendChild(favChip);
 
   const categories = ['Все', ...new Set(
@@ -845,158 +668,27 @@ function renderChips2() {
   });
 }
 
-/* ============================================================
-   Группировка по брендам
-   ============================================================ */
-
-/*
- * groupByBrand(items) — чистая функция.
- * Возвращает массив групп в порядке первого появления бренда:
- * { brand, items, count, inStockCount, priceMin, priceMax, cover, emoji }
- * - ключ бренда: String(item.brand || 'Другое').trim() || 'Другое';
- * - cover — image первого товара с непустым image, иначе '';
- * - emoji — emoji первого товара или эмодзи его категории.
- */
-function groupByBrand(items) {
-  const list = Array.isArray(items) ? items : [];
-  const groups = [];
-  const index = new Map();
-
-  list.forEach((item) => {
-    if (item === null || typeof item !== 'object' || Array.isArray(item)) return;
-
-    const rawBrand = (typeof item.brand === 'string') ? item.brand.trim() : '';
-    const key = rawBrand !== '' ? rawBrand : 'Другое';
-
-    let group = index.get(key);
-    if (!group) {
-      group = {
-        brand: key,
-        items: [],
-        count: 0,
-        inStockCount: 0,
-        priceMin: 0,
-        priceMax: 0,
-        cover: '',
-        emoji: ''
-      };
-      index.set(key, group);
-      groups.push(group);
-    }
-
-    group.items.push(item);
-    group.count += 1;
-
-    if (item.available !== false) group.inStockCount += 1;
-
-    const price = Number(item.price) || 0;
-    if (group.count === 1) {
-      group.priceMin = price;
-      group.priceMax = price;
-    } else {
-      if (price < group.priceMin) group.priceMin = price;
-      if (price > group.priceMax) group.priceMax = price;
-    }
-
-    if (group.cover === '' && typeof item.image === 'string' && item.image.trim() !== '') {
-      group.cover = item.image.trim();
-    }
-    if (group.emoji === '' && typeof item.emoji === 'string' && item.emoji.trim() !== '') {
-      group.emoji = item.emoji;
-    }
-  });
-
-  groups.forEach((group) => {
-    if (group.emoji !== '') return;
-    const first = group.items[0] || {};
-    group.emoji = first.emoji || CATEGORY_EMOJI[first.category] || DEFAULT_EMOJI;
-  });
-
-  return groups;
-}
-
-/* Псевдо-товар для buildMediaEl: фото бренда (cover) или эмодзи-заглушка */
-function brandMediaItem(group) {
-  return {
-    image: group.cover,
-    name: group.brand,
-    emoji: group.emoji,
-    category: ''
-  };
-}
-
-/* Совпадение вкуса с поисковым запросом (название, описание, категория, бренд) */
-function flavorMatchesQuery(item, query) {
-  if (!query) return true;
-  const hay = [item.name, item.description, item.category, item.brand, item.emoji]
-    .filter((v) => typeof v === 'string' && v !== '')
-    .join(' ')
-    .toLowerCase();
-  return hay.includes(query);
-}
-
-/* Активны ли фильтры, сужающие состав вкусов внутри окна бренда */
-function hasFlavorFilters() {
-  return Boolean(state.search.trim()) ||
-    state.category !== 'Все' ||
-    state.favOnly ||
-    state.inStockOnly;
-}
-
-/* Вкусы бренда, подходящие под активные фильтры */
-function filteredFlavorsOf(group) {
-  const query = state.search.trim().toLowerCase();
-  const brandHit = query !== '' && String(group.brand || '').toLowerCase().includes(query);
-
-  return group.items.filter((item) => {
-    if (state.category !== 'Все' && item.category !== state.category) return false;
-    if (state.inStockOnly && item.available === false) return false;
-    if (state.favOnly && !state.favs.has(item.id)) return false;
-    if (query !== '' && brandHit === false && !flavorMatchesQuery(item, query)) return false;
-    return true;
-  });
-}
-
-/* Бренды текущей выборки: группы с суженным списком вкусов (filteredItems) */
-function getFilteredBrands() {
-  const out = [];
-  state.brands.forEach((group) => {
-    if (state.brand !== 'Все бренды' && group.brand !== state.brand) return;
-    const items = filteredFlavorsOf(group);
-    if (items.length === 0) return;
-    out.push({
-      brand: group.brand,
-      items: group.items,
-      filteredItems: items,
-      count: group.count,
-      inStockCount: group.inStockCount,
-      priceMin: group.priceMin,
-      priceMax: group.priceMax,
-      cover: group.cover,
-      emoji: group.emoji
-    });
-  });
-  return out;
-}
-
-/* Плоский список вкусов текущей выборки (экспорт, «Мне повезёт», счётчики) */
-function getFilteredFlavors() {
-  const out = [];
-  getFilteredBrands().forEach((group) => {
-    group.filteredItems.forEach((item) => out.push(item));
-  });
-  return out;
-}
-
 /* ===== Фильтры ===== */
 /* Порядок вывода — как в products.json (порядок массива), без сортировки */
 function getFiltered() {
-  return getFilteredFlavors();
+  const query = state.search.trim().toLowerCase();
+
+  return state.products.filter((product) => {
+    const byCategory = state.category === 'Все' || product.category === state.category;
+    const byBrand = state.brand === 'Все бренды' || product.brand === state.brand;
+    const byFav = !state.favOnly || state.favs.has(product.id);
+    const byStock = !state.inStockOnly || product.available !== false;
+    const haystack = String(product.name + ' ' + (product.brand || '')).toLowerCase();
+    const bySearch = !query || haystack.includes(query);
+    return byCategory && byBrand && byFav && byStock && bySearch;
+  });
 }
 
-/* Цена товара: единственная цена, хранится в поле price */
+/* Актуальная цена со скидкой: учитывается oldPrice (берём минимальную из price/oldPrice) */
 function effectivePrice(product) {
-  return Number(product.price) || 0;
+  const price = Number(product.price) || 0;
+  const old = Number(product.oldPrice) || 0;
+  return (old > 0 && old < price) ? old : price;
 }
 
 /* ===== Сброс фильтров ===== */
@@ -1020,10 +712,11 @@ function resetFilters() {
   state.brand = 'Все бренды';
   state.favOnly = false;
   state.inStockOnly = false;
-  state.brandShowAll = false;
   updateSearchClear();
   updateResetBtn();
-  refreshViews();
+  renderChips();
+  renderChips2();
+  renderCatalog();
 }
 
 /* Данные каталога изменяются только через products.json на GitHub */
@@ -1043,54 +736,38 @@ function clearSearch() {
   state.search = '';
   if (searchInput) searchInput.value = '';
   updateSearchClear('');
-  refreshViews();
+  renderCatalog();
 }
 
 /* ===== Рендер ===== */
 function renderCount() {
   if (!countLabel) return;
-
-  const totalBrands = state.brands.length;
-  const totalFlavors = state.products.length;
-  const shownBrands = getFilteredBrands().length;
-  const shownFlavors = getFilteredFlavors().length;
-
-  const brandsWord = (n) => plural(n, ['бренд', 'бренда', 'брендов']);
-  const flavorsWord = (n) => plural(n, ['вкус', 'вкуса', 'вкусов']);
-
+  const total = state.products.length;
+  const shown = getFiltered().length;
   if (!hasActiveFilters()) {
-    countLabel.textContent = totalBrands + ' ' + brandsWord(totalBrands) +
-      ' · ' + totalFlavors + ' ' + flavorsWord(totalFlavors);
-    return;
+    countLabel.textContent = total + ' ' + plural(total, 'запись', 'записи', 'записей');
+  } else {
+    countLabel.textContent = 'Показано ' + shown + ' из ' + total;
   }
-
-  countLabel.textContent = shownBrands + ' ' + brandsWord(shownBrands) +
-    ' из ' + totalBrands +
-    ' · ' + shownFlavors + ' ' + flavorsWord(shownFlavors);
 }
 
-/*
- * plural(n, one, few, many) — русские окончания.
- * Поддерживает и массив форм: plural(2, ['вкус', 'вкуса', 'вкусов']).
- */
 function plural(n, one, few, many) {
-  const forms = Array.isArray(one) ? one : [one, few, many];
-  const num = Math.abs(Number(n) || 0);
-  const mod10 = num % 10;
-  const mod100 = num % 100;
-  if (mod10 === 1 && mod100 !== 11) return forms[0];
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return forms[1];
-  return forms[2];
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
 }
 
 function renderCatalog() {
   renderCount();
   renderActiveFilters();
+  const query = state.search.trim().toLowerCase();
 
-  // Всегда рендерим отфильтрованные БРЕНДЫ из state.brands
-  const filtered = getFilteredBrands();
+  // Всегда рендерим отфильтрованный список из state.products
+  const filtered = getFiltered();
 
-  // Лимит «Показать ещё» сбрасывается в 24 при смене фильтров/поиска
+  // Лимит «Показать ещё» сбрасывается в 24 при смене фильтров/поиска/сортировки
   const sig = filtersSignature();
   if (state.sig !== sig) {
     state.sig = sig;
@@ -1104,29 +781,28 @@ function renderCatalog() {
     hideSkeleton();
     emptyStateEl.hidden = false;
     renderLoadMore(0, 0);
-    renderCartUI();
+    renderCartBar();
     updateResetBtn();
     return;
   }
   emptyStateEl.hidden = true;
   hideSkeleton();
 
-  const query = state.search.trim().toLowerCase();
-
-  visible.forEach((group, i) => {
-    const card = createBrandCard(group, i < 4);
+  visible.forEach((product, i) => {
+    const card = createCard(product);
     // Стаггер-анимация: порядковый номер в --i
     card.style.setProperty('--i', String(i));
-    // Подсветка поиска: название бренда, безопасно (без innerHTML)
+    // Подсветка поиска: только в названии и бренде, безопасно (без innerHTML)
     if (query) {
-      const nameEl = card.querySelector('.brand-name');
+      const nameEl = card.querySelector('.card-name');
+      const brandEl = card.querySelector('.card-brand');
       if (nameEl) markText(nameEl, query);
+      if (brandEl && brandEl.textContent.trim()) markText(brandEl, query);
     }
     catalogEl.appendChild(card);
   });
-
   renderLoadMore(visible.length, filtered.length);
-  renderCartUI();
+  renderCartBar();
   updateResetBtn();
 }
 
@@ -1160,363 +836,127 @@ function markText(element, query) {
   });
 }
 
-/* ============================================================
-   Главный экран: карточки брендов
-   ============================================================ */
-
-/* Карточка бренда в сетке .catalog */
-function createBrandCard(group, priority) {
+/* ===== Карточка товара ===== */
+function createCard(product) {
   const card = document.createElement('article');
-  card.className = 'brand-card';
-  card.dataset.brand = group.brand;
-  card.tabIndex = 0;
-  card.setAttribute('role', 'button');
-  card.setAttribute('aria-label', 'Бренд ' + group.brand + ': ' + group.count + ' ' +
-    plural(group.count, ['вкус', 'вкуса', 'вкусов']));
+  card.className = 'card' + (product.available === false ? ' unavailable' : '');
+  card.dataset.id = product.id;
+  if (product.description) card.title = product.description;
+
+  // Сердечко избранного (top-right, поверх подложки)
+  const favBtn = document.createElement('button');
+  const isFav = state.favs.has(product.id);
+  favBtn.type = 'button';
+  favBtn.className = 'fav-btn' + (isFav ? ' active' : '');
+  favBtn.dataset.id = product.id;
+  favBtn.setAttribute('aria-label', isFav ? 'Убрать из избранного' : 'Добавить в избранное');
+  favBtn.setAttribute('aria-pressed', String(isFav));
+  favBtn.textContent = isFav ? '❤' : '🤍';
+  card.appendChild(favBtn);
 
   const media = document.createElement('div');
-  media.className = 'brand-media';
-  media.appendChild(buildMediaEl(brandMediaItem(group), 'brand-img', { priority: !!priority }));
+  media.className = 'card-media';
+  media.appendChild(buildMediaEl(product, 'card-img'));
 
-  const info = document.createElement('div');
-  info.className = 'brand-info';
+  if (product.badge) {
+    const badge = document.createElement('span');
+    let badgeClass = 'badge';
+    if (product.badge === '-20%') badgeClass += ' badge-sale';
+    else if (product.badge === 'хит') badgeClass += ' badge-hot';
+    badge.className = badgeClass;
+    badge.textContent = product.badge;
+    media.appendChild(badge);
+  }
 
   const name = document.createElement('h3');
-  name.className = 'brand-name';
-  name.textContent = group.brand;
+  name.className = 'card-name';
+  name.textContent = product.name || 'Без названия';
 
-  const count = document.createElement('p');
-  count.className = 'brand-count';
-  count.textContent = group.count + ' ' + plural(group.count, ['вкус', 'вкуса', 'вкусов']);
+  const brand = document.createElement('p');
+  brand.className = 'card-brand';
+  brand.textContent = product.brand || '\u00A0';
 
-  const price = document.createElement('p');
-  price.className = 'brand-price';
-  price.textContent = group.count > 1
-    ? ('от ' + formatPrice(group.priceMin))
-    : formatPrice(group.priceMin);
+  const priceRow = document.createElement('div');
+  priceRow.className = 'card-price-row';
 
-  info.append(name, count, price);
+  const price = document.createElement('span');
+  price.className = 'card-price';
+  price.textContent = formatPrice(product.price);
+  priceRow.appendChild(price);
 
-  const stock = document.createElement('span');
-  stock.className = 'brand-stock' + (group.inStockCount === 0 ? ' out' : '');
-  stock.textContent = group.inStockCount === 0
-    ? 'нет в наличии'
-    : (group.inStockCount + ' в наличии');
+  if (product.oldPrice && product.oldPrice > product.price) {
+    const oldPrice = document.createElement('span');
+    oldPrice.className = 'card-old-price';
+    oldPrice.textContent = formatPrice(product.oldPrice);
+    priceRow.appendChild(oldPrice);
+  }
 
-  card.append(media, info, stock);
+  // Обёртка «имя + бренд + цена» — центр карточки (сетка)
+  const infoWrap = document.createElement('div');
+  infoWrap.className = 'card-row-info';
+  infoWrap.append(name, brand, priceRow);
+
+  card.append(media, infoWrap, createControls(product));
+
+  // Оверлей «Нет в наличии» поверх приглушённой карточки
+  if (product.available === false) {
+    const overlay = document.createElement('div');
+    overlay.className = 'sold-out-overlay';
+    overlay.textContent = 'Нет в наличии';
+    card.appendChild(overlay);
+  }
+
   return card;
 }
 
-/* Сердечко избранного (переиспользуется в списке вкусов окна бренда) */
-function createFavButton(product) {
-  const isFav = state.favs.has(product.id);
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'fav-btn' + (isFav ? ' active' : '');
-  btn.dataset.id = product.id;
-  btn.setAttribute('aria-label', isFav ? 'Убрать из избранного' : 'Добавить в избранное');
-  btn.setAttribute('aria-pressed', String(isFav));
-  btn.textContent = isFav ? '❤' : '🤍';
-  return btn;
-}
-
-/* ============================================================
-   Окно бренда #brandModal — список всех вкусов
-   ============================================================ */
-
-/* Одна строка вкуса внутри #brandModal — БЕЗ медиа: название, категория,
-   цена, сердечко ❤ и кнопка «+ Добавить» → степпер «− N +».
-   Фото/эмодзи есть только у бренда (карточка и шапка окна бренда). */
-function createFlavorRow(item, query) {
-  const row = document.createElement('div');
-  row.className = 'flavor-row' + (item.available === false ? ' unavailable' : '');
-  row.dataset.id = item.id;
-
-  /* Текстовый блок: название, категория, цена */
-  const info = document.createElement('div');
-  info.className = 'flavor-info';
-
-  const name = document.createElement('p');
-  name.className = 'flavor-name';
-  name.textContent = item.name || 'Без названия';
-  info.appendChild(name);
-
-  const cat = document.createElement('p');
-  cat.className = 'flavor-cat';
-  cat.textContent = item.category || '';
-  info.appendChild(cat);
-
-  const priceRow = document.createElement('div');
-  priceRow.className = 'flavor-price-row';
-
-  const price = document.createElement('span');
-  price.className = 'flavor-price';
-  price.textContent = formatPrice(item.price);
-  priceRow.appendChild(price);
-
-  info.appendChild(priceRow);
-
-  if (item.available === false) {
-    const stock = document.createElement('p');
-    stock.className = 'flavor-stock out';
-    stock.textContent = 'нет в наличии';
-    info.appendChild(stock);
-  }
-
-  /* Действия справа: сердечко ❤ и корзина (кнопка «+ Добавить» / степпер).
-     Для недоступного вкуса createControls отдаёт disabled-кнопку. */
-  const actions = document.createElement('div');
-  actions.className = 'flavor-actions';
-  actions.appendChild(createFavButton(item));
-  actions.appendChild(createControls(item, 'Добавить'));
-
-  row.append(info, actions);
-
-  if (query) {
-    markText(name, query);
-    if (cat.textContent) markText(cat, query);
-  }
-
-  return row;
-}
-
-/* Полный рендер содержимого окна бренда (переиспользуется при обновлении) */
-function renderBrandModal() {
-  if (!brandModal || !brandModalBody) return;
-  const brandName = state.openBrandId;
-  if (brandName === null) return;
-
-  const group = state.brands.find((g) => g.brand === brandName);
-  if (!group) { closeBrandModal(); return; }
-
-  const allItems = group.items;
-  const filtered = filteredFlavorsOf(group);
-  const showAll = state.brandShowAll;
-  const shown = showAll ? allItems : filtered;
-  const query = state.search.trim().toLowerCase();
-
-  brandModalBody.replaceChildren();
-
-  // Шапка: фото бренда 120px, название, «N вкусов», «от X ₽»
-  const head = document.createElement('div');
-  head.className = 'brand-head';
-
-  const media = document.createElement('div');
-  media.className = 'brand-head-media';
-  media.appendChild(buildMediaEl(brandMediaItem(group), 'brand-head-img'));
-
-  const info = document.createElement('div');
-  info.className = 'brand-head-info';
-
-  const nameEl = document.createElement('h2');
-  nameEl.className = 'brand-head-name';
-  nameEl.textContent = group.brand;
-
-  const countEl = document.createElement('p');
-  countEl.className = 'brand-head-count';
-  countEl.textContent = group.count + ' ' + plural(group.count, ['вкус', 'вкуса', 'вкусов']) +
-    ' · ' + group.inStockCount + ' в наличии';
-
-  const priceEl = document.createElement('p');
-  priceEl.className = 'brand-head-price';
-  priceEl.textContent = group.count > 1
-    ? ('от ' + formatPrice(group.priceMin))
-    : formatPrice(group.priceMin);
-
-  info.append(nameEl, countEl, priceEl);
-  head.append(media, info);
-  brandModalBody.appendChild(head);
-
-  if (query) markText(nameEl, query);
-
-  // Строка-заметка о фильтрах: «Показано K из N вкусов (действуют фильтры) ✕»
-  const filtersApplied = hasFlavorFilters() && filtered.length < allItems.length;
-
-  if (filtersApplied && !showAll) {
-    const note = document.createElement('div');
-    note.className = 'brand-note';
-
-    const text = document.createElement('span');
-    text.textContent = 'Показано ' + filtered.length + ' из ' + allItems.length +
-      ' вкусов (действуют фильтры)';
-    note.appendChild(text);
-
-    const clear = document.createElement('button');
-    clear.type = 'button';
-    clear.className = 'brand-note-clear';
-    clear.textContent = '✕';
-    clear.setAttribute('aria-label', 'Показать все вкусы бренда без фильтров');
-    clear.addEventListener('click', () => {
-      haptic('light');
-      state.brandShowAll = true;
-      renderBrandModal();
-    });
-    note.appendChild(clear);
-    brandModalBody.appendChild(note);
-  } else if (filtersApplied && showAll) {
-    const note = document.createElement('div');
-    note.className = 'brand-note';
-    note.appendChild(document.createTextNode('Фильтры сняты для просмотра — показаны все вкусы'));
-
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'brand-note-clear';
-    back.textContent = '↺';
-    back.setAttribute('aria-label', 'Вернуть фильтры');
-    back.addEventListener('click', () => {
-      haptic('light');
-      state.brandShowAll = false;
-      renderBrandModal();
-    });
-    note.appendChild(back);
-    brandModalBody.appendChild(note);
-  }
-
-  // Список вкусов
-  if (shown.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'brand-empty';
-    empty.textContent = 'Под текущие фильтры не подходит ни один вкус этого бренда.';
-    brandModalBody.appendChild(empty);
-  } else {
-    shown.forEach((item) => {
-      brandModalBody.appendChild(createFlavorRow(item, query));
-    });
-  }
-
-  // Футер: добавить весь бренд в корзину
-  const actions = document.createElement('div');
-  actions.className = 'brand-actions';
-
-  const addAll = document.createElement('button');
-  addAll.type = 'button';
-  addAll.className = 'brand-add-all-btn';
-  addAll.textContent = '➕ Добавить весь бренд в корзину';
-  addAll.disabled = shown.filter((it) => it.available !== false).length === 0;
-  addAll.addEventListener('click', addWholeBrand);
-  actions.appendChild(addAll);
-  brandModalBody.appendChild(actions);
-}
-
-function openBrandModal(brandName) {
-  if (!brandModal) return;
-  const group = state.brands.find((g) => g.brand === brandName);
-  if (!group) return;
-
-  state.openBrandId = brandName;
-  state.brandShowAll = false;
-
-  renderBrandModal();
-  rememberScroll();
-  brandModal.classList.add('open');
-  brandModal.setAttribute('aria-hidden', 'false');
-  updateBackButton();
-}
-
-function closeBrandModal() {
-  if (!brandModal) return;
-  brandModal.classList.remove('open');
-  brandModal.setAttribute('aria-hidden', 'true');
-  state.openBrandId = null;
-  state.brandShowAll = false;
-  updateBackButton();
-  maybeRestoreScroll();
-}
-
-/* Временная подсветка строки вкуса (после «Мне повезёт») */
-function highlightFlavorRow(id) {
-  if (!brandModalBody) return;
-  const row = brandModalBody.querySelector('.flavor-row[data-id="' + id + '"]');
-  if (!row) return;
-
-  row.classList.add('flavor-highlight');
-  if (typeof row.scrollIntoView === 'function') {
-    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-  setTimeout(() => row.classList.remove('flavor-highlight'), 1500);
-}
-
-/* «➕ Добавить весь бренд в корзину» — по 1 шт каждого доступного вкуса */
-function addWholeBrand() {
-  const group = state.brands.find((g) => g.brand === state.openBrandId);
-  if (!group) return;
-
-  const shown = state.brandShowAll ? group.items : filteredFlavorsOf(group);
-  const items = shown.filter((item) => item.available !== false);
-
-  if (items.length === 0) {
-    showToast('Нет доступных вкусов для добавления');
-    return;
-  }
-
-  items.forEach((item) => {
-    state.cart.set(item.id, (state.cart.get(item.id) || 0) + 1);
-  });
-  haptic('success');
-  renderAll();
-  showToast('Добавлено в корзину: ' + items.length + ' ' +
-    plural(items.length, ['вкус', 'вкуса', 'вкусов']));
-}
-
-function createControls(product, label) {
+function createControls(product) {
   const controls = document.createElement('div');
   controls.className = 'card-controls';
 
-  const unavailable = product.available === false;
-  const qty = unavailable ? 0 : (state.cart.get(product.id) || 0);
-  const wrap = document.createElement('div');
-  wrap.className = 'qty-row';
-
-  if (qty > 0) {
-    const minus = document.createElement('button');
-    minus.type = 'button';
-    minus.className = 'qty-btn';
-    minus.textContent = '−';
-    minus.dataset.action = 'minus';
-    minus.dataset.id = product.id;
-    minus.setAttribute('aria-label', 'Убрать одну штуку');
-
-    const count = document.createElement('span');
-    count.className = 'qty-count';
-    count.textContent = qty;
-
-    const plus = document.createElement('button');
-    plus.type = 'button';
-    plus.className = 'qty-btn plus';
-    plus.textContent = '+';
-    plus.dataset.action = 'plus';
-    plus.dataset.id = product.id;
-    plus.setAttribute('aria-label', 'Добавить ещё одну штуку');
-
-    wrap.append(minus, count, plus);
+  if (product.available === false) {
+    const holder = document.createElement('div');
+    holder.className = 'qty-row holder';
+    controls.appendChild(holder);
   } else {
-    // Нет в корзине: «+ Добавить». У недоступного вкуса кнопка disabled.
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'add-btn';
-    add.dataset.action = 'plus';
-    add.dataset.id = product.id;
-    if (unavailable) {
-      add.disabled = true;
-      add.setAttribute('aria-label', 'Нет в наличии');
-    } else {
-      add.setAttribute('aria-label', 'Добавить в корзину');
-    }
-    if (label) {
-      const plus = document.createElement('span');
-      plus.className = 'add-btn-plus';
-      plus.textContent = '+';
-      const text = document.createElement('span');
-      text.className = 'add-btn-label';
-      text.textContent = label;
-      add.append(plus, text);
-    } else {
-      add.textContent = '+';
-    }
-    wrap.appendChild(add);
-  }
+    const qty = state.cart.get(product.id) || 0;
+    const wrap = document.createElement('div');
+    wrap.className = 'qty-row';
 
-  controls.appendChild(wrap);
+    if (qty > 0) {
+      const minus = document.createElement('button');
+      minus.type = 'button';
+      minus.className = 'qty-btn';
+      minus.textContent = '−';
+      minus.dataset.action = 'minus';
+      minus.dataset.id = product.id;
+      minus.setAttribute('aria-label', 'Убрать одну штуку');
+
+      const count = document.createElement('span');
+      count.className = 'qty-count';
+      count.textContent = qty;
+
+      const plus = document.createElement('button');
+      plus.type = 'button';
+      plus.className = 'qty-btn plus';
+      plus.textContent = '+';
+      plus.dataset.action = 'plus';
+      plus.dataset.id = product.id;
+      plus.setAttribute('aria-label', 'Добавить ещё одну штуку');
+
+      wrap.append(minus, count, plus);
+    } else {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'add-btn';
+      add.textContent = '+';
+      add.dataset.action = 'plus';
+      add.dataset.id = product.id;
+      add.setAttribute('aria-label', 'Добавить в корзину');
+      wrap.appendChild(add);
+    }
+
+    controls.appendChild(wrap);
+  }
   return controls;
 }
 
@@ -1542,139 +982,45 @@ function cartTotal() {
 
 function updateBackButton() {
   if (!tg || !tg.BackButton) return;
-  const anyOpen =
-    (detailModal && detailModal.classList.contains('open')) ||
-    (brandModal && brandModal.classList.contains('open')) ||
-    (cartModal && cartModal.classList.contains('open'));
-  if (anyOpen) {
+  const anyOpen = detailModal.classList.contains('open') ||
+    statsModal.classList.contains('open');
+  if (anyOpen || state.cart.size > 0) {
     tg.BackButton.show();
   } else {
     tg.BackButton.hide();
   }
 }
 
-/* ===== Корзина: бейдж в шапке + содержимое окна #cartModal ===== */
-
-function renderCartUI() {
-  renderCartBadge();
-  renderCartModal();
-  updateBackButton();
-}
-
-function renderCartBadge() {
-  if (!cartBadgeEl) return;
+function renderCartBar() {
   const count = cartQty();
-  cartBadgeEl.textContent = String(count);
-  cartBadgeEl.classList.toggle('hidden', count === 0);
-  if (cartBtn) {
-    cartBtn.setAttribute('aria-label', count > 0 ? ('Корзина: ' + count) : 'Корзина');
-  }
-}
+  cartCountEl.textContent = count;
 
-/*
- * renderCartModal() — перерисовывает тело окна корзины из state.cart.
- * Вызывается при любом изменении корзины и при открытии окна.
- */
-function renderCartModal() {
-  if (!cartModalBody) return;
-
-  if (cartModalCountEl) {
-    cartModalCountEl.textContent = state.cart.size > 0
-      ? (state.cart.size + ' ' + plural(state.cart.size, ['позиция', 'позиции', 'позиций']))
-      : '';
-  }
-
-  cartModalBody.replaceChildren();
-
-  if (state.cart.size === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'cart-empty';
-
-    const text = document.createElement('p');
-    text.className = 'cart-empty-text';
-    text.textContent = 'Корзина пуста';
-
-    const go = document.createElement('button');
-    go.type = 'button';
-    go.className = 'cart-empty-btn';
-    go.textContent = 'Перейти в каталог';
-    go.addEventListener('click', () => {
-      haptic('light');
-      closeCart();
-    });
-
-    empty.append(text, go);
-    cartModalBody.appendChild(empty);
-    return;
-  }
-
-  const list = document.createElement('ul');
-  list.className = 'cart-list';
-
+  cartItemsEl.replaceChildren();
+  let lineIndex = 0;
   state.cart.forEach((qty, id) => {
     const product = state.products.find((p) => p.id === id);
     if (!product) return;
+    lineIndex += 1;
+    const emoji = product.emoji || CATEGORY_EMOJI[product.category] || DEFAULT_EMOJI;
 
     const li = document.createElement('li');
-    li.className = 'cart-list-item';
-    li.dataset.id = String(id);
+    li.className = 'cart-item';
 
-    const info = document.createElement('div');
-    info.className = 'cart-item-info';
+    const label = document.createElement('span');
+    label.textContent = lineIndex + ') ' + emoji + ' ' + (product.name || 'Товар') +
+      ' — ' + qty + ' шт — ' + formatPrice((product.price || 0) * qty);
 
-    const name = document.createElement('span');
-    name.className = 'cart-item-name';
-    name.textContent = product.name || 'Товар';
-
-    const brand = document.createElement('span');
-    brand.className = 'cart-item-brand';
-    brand.textContent = product.brand || product.category || '';
-
-    info.append(name, brand);
-
-    const sum = document.createElement('span');
-    sum.className = 'cart-item-sum';
-    sum.textContent = formatPrice((Number(product.price) || 0) * qty);
-
-    const controls = createControls(product, null);
-
-    li.append(info, sum, controls);
-    list.appendChild(li);
+    li.appendChild(label);
+    cartItemsEl.appendChild(li);
   });
 
-  cartModalBody.appendChild(list);
+  cartTotalEl.textContent = formatPrice(cartTotal());
 
-  const totalRow = document.createElement('div');
-  totalRow.className = 'cart-total-row';
+  const hasItems = count > 0;
+  cartBarEl.classList.toggle('open', hasItems);
+  document.body.classList.toggle('has-cart', hasItems);
 
-  const totalLabel = document.createElement('span');
-  totalLabel.className = 'cart-total-label';
-  totalLabel.textContent = 'Итого: ';
-
-  const totalValue = document.createElement('span');
-  totalValue.id = 'cartTotal';
-  totalValue.className = 'cart-total-value';
-  totalValue.textContent = formatPrice(cartTotal());
-
-  totalRow.append(totalLabel, totalValue);
-
-  const actions = document.createElement('div');
-  actions.className = 'cart-modal-actions';
-
-  const send = document.createElement('button');
-  send.type = 'button';
-  send.id = 'sendOrderBtn';
-  send.className = 'send-button';
-  send.textContent = 'Отправить заказ';
-
-  const clear = document.createElement('button');
-  clear.type = 'button';
-  clear.id = 'clearCartBtn';
-  clear.className = 'clear-button';
-  clear.textContent = 'Очистить корзину';
-
-  actions.append(send, clear);
-  cartModalBody.append(totalRow, actions);
+  updateBackButton();
 }
 
 function addToCart(id) {
@@ -1690,60 +1036,14 @@ function removeFromCart(id) {
   renderAll();
 }
 
-/* Полная очистка корзины с подтверждением (вторичная кнопка в окне) */
-function clearCart() {
-  if (state.cart.size === 0) {
-    showToast('Корзина пуста');
-    return;
-  }
-
-  const ok = (typeof window !== 'undefined' && typeof window.confirm === 'function')
-    ? window.confirm('Очистить корзину целиком?')
-    : true;
-  if (!ok) return;
-
-  state.cart.clear();
-  haptic('warning');
-  renderAll();
-  showToast('Корзина очищена');
-}
-
-/* Открытие/закрытие окна корзины */
-function openCart() {
-  if (!cartModal) return;
-  renderCartModal();
-  rememberScroll();
-  cartModal.classList.add('open');
-  cartModal.setAttribute('aria-hidden', 'false');
-  updateBackButton();
-}
-
-function closeCart() {
-  if (!cartModal) return;
-  cartModal.classList.remove('open');
-  cartModal.setAttribute('aria-hidden', 'true');
-  updateBackButton();
-  maybeRestoreScroll();
-}
-
 function renderAll() {
-  renderCatalog();      // сетка брендов + счётчики
-  renderBrandModal();   // если окно бренда открыто — обновить степперы
-  renderCartUI();       // бейдж в шапке + окно корзины (если открыто)
-}
-
-/* Полное обновление всех представлений после смены фильтров/избранного */
-function refreshViews() {
-  renderChips();
-  renderChips2();
-  renderCatalog();
-  renderBrandModal();
+  renderCatalog(); // внутри renderCatalog() обновляется и панель заказа
 }
 
 /* ===== Отправка заказа ===== */
 
 /* Лимит длины готовой ссылки: Telegram ограничивает размер предзаполненного текста */
-const ORDER_LINK_LIMIT = 9999;
+const ORDER_LINK_LIMIT = 3800;
 
 /* Позиции корзины для заказа: [{ name, qty, sum }, ...] */
 function cartItemsForOrder() {
@@ -1875,16 +1175,26 @@ function closeDetail() {
   detailModal.setAttribute('aria-hidden', 'true');
   detailItem = null;
   updateBackButton();
-  maybeRestoreScroll();
+  restoreScroll();
 }
 
 function renderDetail(item) {
   detailBody.replaceChildren();
 
-  // Медиа-шапка: фото или эмодзи-заглушка (buildMediaEl, квадрат)
+  // Медиа-шапка: фото или эмодзи-заглушка (buildMediaEl, 120px)
   const media = document.createElement('div');
   media.className = 'detail-media';
   media.appendChild(buildMediaEl(item, 'modal-media'));
+
+  if (item.badge) {
+    const badge = document.createElement('span');
+    let badgeClass = 'badge detail-badge';
+    if (item.badge === '-20%') badgeClass += ' badge-sale';
+    else if (item.badge === 'хит') badgeClass += ' badge-hot';
+    badge.className = badgeClass;
+    badge.textContent = item.badge;
+    media.appendChild(badge);
+  }
   detailBody.appendChild(media);
 
   // Название
@@ -1893,7 +1203,7 @@ function renderDetail(item) {
   name.textContent = item.name || 'Без названия';
   detailBody.appendChild(name);
 
-  // Бренд
+  // Бренд-бейдж
   if (item.brand) {
     const brand = document.createElement('span');
     brand.className = 'detail-brand';
@@ -1901,7 +1211,7 @@ function renderDetail(item) {
     detailBody.appendChild(brand);
   }
 
-  // Цена — единственная, без зачёркнутой
+  // Цена
   const priceRow = document.createElement('div');
   priceRow.className = 'detail-price-row';
 
@@ -1909,6 +1219,13 @@ function renderDetail(item) {
   price.className = 'detail-price';
   price.textContent = formatPrice(item.price);
   priceRow.appendChild(price);
+
+  if (item.oldPrice && item.oldPrice > item.price) {
+    const old = document.createElement('span');
+    old.className = 'detail-old-price';
+    old.textContent = formatPrice(item.oldPrice);
+    priceRow.appendChild(old);
+  }
   detailBody.appendChild(priceRow);
 
   // Кликабельная категория: «📁 <категория>»
@@ -1963,6 +1280,78 @@ async function shareProduct() {
   showToast(ok ? 'Скопировано' : 'Не удалось скопировать');
 }
 
+/* ===== Статистика ===== */
+function openStats() {
+  renderStats();
+  rememberScroll();
+  statsModal.classList.add('open');
+  statsModal.setAttribute('aria-hidden', 'false');
+  updateBackButton();
+}
+
+function closeStats() {
+  statsModal.classList.remove('open');
+  statsModal.setAttribute('aria-hidden', 'true');
+  updateBackButton();
+  restoreScroll();
+}
+
+function makeStatRow(label, value, cls) {
+  const row = document.createElement('div');
+  row.className = 'stat-row';
+  const lab = document.createElement('span');
+  lab.className = 'stat-label';
+  lab.textContent = label;
+  const val = document.createElement('span');
+  val.className = 'stat-value' + (cls ? ' ' + cls : '');
+  val.textContent = value;
+  row.append(lab, val);
+  return row;
+}
+
+function renderStats() {
+  statsBody.replaceChildren();
+
+  const all = state.products;
+  const available = all.filter((p) => p.available !== false);
+  const categoriesCount = new Set(all.map((p) => p.category).filter(Boolean)).size;
+
+  const sumPrices = available.reduce((s, p) => s + effectivePrice(p), 0);
+  const avgPrice = available.length > 0 ? sumPrices / available.length : 0;
+
+  const promos = all.filter((p) =>
+    (Number(p.oldPrice) || 0) > (Number(p.price) || 0) ||
+    (p.badge && String(p.badge).trim().length > 0)
+  ).length;
+
+  const sortedByPrice = available.slice().sort((a, b) => effectivePrice(a) - effectivePrice(b));
+  const cheapest = sortedByPrice[0];
+  const mostExpensive = sortedByPrice[sortedByPrice.length - 1];
+
+  statsBody.appendChild(makeStatRow('Всего товаров', String(all.length)));
+  statsBody.appendChild(makeStatRow('В наличии', String(available.length)));
+  statsBody.appendChild(makeStatRow('Категорий', String(categoriesCount)));
+  statsBody.appendChild(makeStatRow('Средняя цена (в наличии)', formatPrice(avgPrice), 'accent'));
+  statsBody.appendChild(makeStatRow('Акций', String(promos), 'accent'));
+  statsBody.appendChild(makeStatRow('Самый дорогой',
+    mostExpensive ? (mostExpensive.name + ' — ' + formatPrice(effectivePrice(mostExpensive))) : '—'));
+  statsBody.appendChild(makeStatRow('Самый дешёвый',
+    cheapest ? (cheapest.name + ' — ' + formatPrice(effectivePrice(cheapest))) : '—'));
+
+  // «Написать продавцу» — личный чат через openTelegramLink / window.open
+  if (CONFIG.contactUsername) {
+    const writeBtn = document.createElement('button');
+    writeBtn.type = 'button';
+    writeBtn.className = 'stat-action-btn';
+    writeBtn.textContent = '✉️ Написать продавцу';
+    writeBtn.addEventListener('click', () => {
+      haptic('light');
+      openTelegramLink('https://t.me/' + CONFIG.contactUsername);
+    });
+    statsBody.appendChild(writeBtn);
+  }
+}
+
 /* ===== Экспорт выборки ===== */
 function formatDate(date) {
   const dd = String(date.getDate()).padStart(2, '0');
@@ -1971,36 +1360,44 @@ function formatDate(date) {
 }
 
 function exportSelection() {
-  const groups = getFilteredBrands();
-  let flavorsCount = 0;
-  groups.forEach((group) => { flavorsCount += group.filteredItems.length; });
-
-  if (groups.length === 0 || flavorsCount === 0) {
+  const items = getFiltered();
+  if (items.length === 0) {
     showToast('Нет записей для экспорта');
     return;
   }
 
   const lines = ['Прайс VapeCatalog ' + formatDate(new Date()), ''];
-  groups.forEach((group) => {
-    lines.push('— ' + group.brand + ' —');
-    group.filteredItems.forEach((item) => {
-      lines.push((item.name || 'Без названия') + ' — ' +
-        (Number(item.price) || 0).toLocaleString('ru-RU') + ' ₽');
-    });
-    lines.push('');
+  items.forEach((p, i) => {
+    const price = Number(p.price || 0).toLocaleString('ru-RU');
+    lines.push((i + 1) + ') ' + (p.name || 'Без названия') +
+      ' (' + (p.brand || '') + ') — ' + price + ' ₽');
   });
 
-  const text = lines.join('\n').replace(/\s+$/, '');
-  copyText('https://t.me/sibir_distro').then((ok) => {
-    showToast(ok
-      ? 'Ссылка на канал с прайсом скопирована  (' + groups.length + ' ' +
-        plural(groups.length, ['бренд', 'бренда', 'брендов']) + ', ' +
-        flavorsCount + ' ' + plural(flavorsCount, ['вкус', 'вкуса', 'вкусов']) + ')'
-      : 'Не удалось скопировать прайс');
+  const text = lines.join('\n');
+  copyText(text).then((ok) => {
+    showToast(ok ? 'Прайс скопирован (' + items.length + ')' : 'Не удалось скопировать прайс');
   });
 }
 
+/* ===== «Мне повезёт» ===== */
+function spinLucky(items) {
+  const icons = ['🎲', '🎰', '⭐', '🎯', '🍀'];
+  let step = 0;
+  const total = 4; // 3-4 прокрутки эмодзи
 
+  luckyBtn.classList.add('spinning');
+  const timer = setInterval(() => {
+    luckyBtn.textContent = icons[step % icons.length];
+    step += 1;
+    if (step >= total) {
+      clearInterval(timer);
+      luckyBtn.classList.remove('spinning');
+      luckyBtn.textContent = '🎲';
+      const picked = items[Math.floor(Math.random() * items.length)];
+      openDetail(picked);
+    }
+  }, 120);
+}
 
 /* ===== События ===== */
 document.addEventListener('scroll', function () {
@@ -2029,7 +1426,8 @@ chipsEl.addEventListener('click', (event) => {
     isCategoryChip = true;
   }
   haptic('light');
-  refreshViews();
+  renderChips();
+  renderCatalog();
   if (isCategoryChip) scrollToCatalog();
 });
 
@@ -2039,7 +1437,8 @@ chips2El.addEventListener('click', (event) => {
   if (chip.dataset.brand === undefined) return;
   state.brand = chip.dataset.brand;
   haptic('light');
-  refreshViews();
+  renderChips2();
+  renderCatalog();
 });
 
 searchInput.addEventListener('input', (event) => {
@@ -2060,23 +1459,24 @@ searchClear.addEventListener('click', () => {
 resetBtn.addEventListener('click', resetFilters);
 
 catalogEl.addEventListener('click', (event) => {
-  // Кнопки внутри карточки (на будущее) не открывают окно бренда
-  if (event.target.closest('button')) return;
-
-  const card = event.target.closest('.brand-card');
-  if (card && card.dataset.brand) {
-    haptic('light');
-    openBrandModal(card.dataset.brand);
+  const favBtn = event.target.closest('.fav-btn');
+  if (favBtn) {
+    toggleFav(Number(favBtn.dataset.id));
+    return;
   }
-});
 
-catalogEl.addEventListener('keydown', (event) => {
-  const card = event.target && event.target.closest ? event.target.closest('.brand-card') : null;
-  if (!card) return;
-  if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
-    event.preventDefault();
-    haptic('light');
-    openBrandModal(card.dataset.brand);
+  const btn = event.target.closest('button[data-action]');
+  if (btn) {
+    const id = Number(btn.dataset.id);
+    if (btn.dataset.action === 'plus') addToCart(id);
+    else if (btn.dataset.action === 'minus') removeFromCart(id);
+    return;
+  }
+
+  const card = event.target.closest('.card');
+  if (card && card.dataset.id) {
+    const product = state.products.find((p) => Number(p.id) === Number(card.dataset.id));
+    if (product) openDetail(product);
   }
 });
 
@@ -2099,7 +1499,8 @@ detailBody.addEventListener('click', (event) => {
       state.favOnly = false;
       state.category = cat;
       updateSearchClear();
-      refreshViews();
+      renderChips();
+      renderCatalog();
       showToast('Категория: ' + cat);
     }
     return;
@@ -2115,44 +1516,18 @@ detailModal.addEventListener('click', (event) => {
   if (event.target && event.target.hasAttribute('data-close-detail')) closeDetail();
 });
 
-/* ===== События окна бренда ===== */
-brandCloseBtn.addEventListener('click', closeBrandModal);
-brandModal.addEventListener('click', (event) => {
-  if (event.target && event.target.hasAttribute('data-close-brand')) closeBrandModal();
-});
-
-brandModalBody.addEventListener('click', (event) => {
-  const target = event.target;
-
-  const favBtn = target.closest('.fav-btn');
-  if (favBtn) {
-    toggleFav(Number(favBtn.dataset.id));
-    return;
-  }
-
-  const btn = target.closest('button[data-action]');
-  if (btn) {
-    if (btn.disabled) return;
-    const id = Number(btn.dataset.id);
-    if (btn.dataset.action === 'plus') addToCart(id);
-    else if (btn.dataset.action === 'minus') removeFromCart(id);
-    return;
-  }
-
-  const row = target.closest('.flavor-row');
-  if (row && row.dataset.id) {
-    const product = state.products.find((p) => Number(p.id) === Number(row.dataset.id));
-    if (product) openDetail(product);
-  }
+statsBtn.addEventListener('click', openStats);
+statsCloseBtn.addEventListener('click', closeStats);
+statsModal.addEventListener('click', (event) => {
+  if (event.target && event.target.hasAttribute('data-close-stats')) closeStats();
 });
 
 exportBtn.addEventListener('click', exportSelection);
 
 luckyBtn.addEventListener('click', () => {
-  // Выбор только среди доступных вкусов текущей выборки
-  const items = getFilteredFlavors().filter((p) => p.available !== false);
+  const items = getFiltered();
   if (items.length === 0) {
-    showToast('Нет доступных вкусов для выбора');
+    showToast('Нет записей для выбора');
     return;
   }
   spinLucky(items);
@@ -2163,34 +1538,17 @@ themeToggle.addEventListener('click', () => {
   toggleTheme();
 });
 
-/* ===== События окна корзины ===== */
-cartBtn.addEventListener('click', () => {
-  haptic('light');
-  openCart();
+sendOrderButton.addEventListener('click', sendOrder);
+
+clearCartButton.addEventListener('click', () => {
+  state.cart.clear();
+  renderAll();
+  showToast('Корзина очищена');
 });
 
-cartCloseBtn.addEventListener('click', closeCart);
-
-cartModal.addEventListener('click', (event) => {
-  if (event.target && event.target.hasAttribute('data-close-cart')) closeCart();
-});
-
-cartModalBody.addEventListener('click', (event) => {
-  const target = event.target;
-
-  const send = target.closest('#sendOrderBtn');
-  if (send) { sendOrder(); return; }
-
-  const clear = target.closest('#clearCartBtn');
-  if (clear) { clearCart(); return; }
-
-  const btn = target.closest('button[data-action]');
-  if (btn) {
-    if (btn.disabled) return;
-    const id = Number(btn.dataset.id);
-    if (btn.dataset.action === 'plus') addToCart(id);
-    else if (btn.dataset.action === 'minus') removeFromCart(id);
-  }
+cartButton.addEventListener('click', () => {
+  if (!cartBarEl.classList.contains('open')) return;
+  cartBarEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 });
 
 /* Новые кнопки удобства */
@@ -2217,34 +1575,3 @@ initTelegram();
 updateSearchClear();
 updateResetBtn();
 loadProducts();
-
-/* Экспорт внутренних функций — для отладки и автотестов
-   (на работу приложения не влияет) */
-if (typeof window !== 'undefined') {
-  window.VapeApp = {
-    state: state,
-    groupByBrand: groupByBrand,
-    plural: plural,
-    openBrandModal: openBrandModal,
-    closeBrandModal: closeBrandModal,
-    renderBrandModal: renderBrandModal,
-    getFilteredBrands: getFilteredBrands,
-    getFilteredFlavors: getFilteredFlavors,
-    renderCatalog: renderCatalog,
-    addToCart: addToCart,
-    removeFromCart: removeFromCart,
-    toggleFav: toggleFav,
-    cartItemsForOrder: cartItemsForOrder,
-    cartTotal: cartTotal,
-    cartQty: cartQty,
-    openCart: openCart,
-    closeCart: closeCart,
-    clearCart: clearCart,
-    renderCartUI: renderCartUI,
-    buildOrderText: buildOrderText,
-    buildOrderLink: buildOrderLink,
-    fitOrderText: fitOrderText,
-    formatPrice: formatPrice,
-    haptic: haptic
-  };
-}
