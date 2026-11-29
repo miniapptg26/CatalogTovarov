@@ -179,6 +179,75 @@ button {
   margin: 0 auto;
   padding: 12px 16px;
   display: flex;
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text);
+  background-color: var(--bg);
+  background-image: radial-gradient(900px 520px at 82% -12%, var(--bg-glow), transparent 62%);
+  background-attachment: fixed;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Нейтральный тонкий скроллбар */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.45);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(160, 160, 160, 0.65);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font);
+  font-weight: 700;
+  font-style: normal;
+}
+
+/* ===== Шапка (липкая) ===== */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--line);
+  box-shadow: var(--shadow-soft);
+}
+
+.header-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 12px 16px;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -186,19 +255,17 @@ button {
 
 .header-titles h1 {
   margin: 0;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 1.15rem;
+  font-family: var(--font);
+  font-size: 1.45rem;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  color: #ecd9ae;
-  text-shadow: 0 2px 14px rgba(80, 50, 20, 0.5), 0 1px 2px rgba(20, 12, 4, 0.6);
+  color: var(--text);
 }
 
 .subtitle {
   margin: 2px 0 0;
   font-size: 0.85rem;
+  font-weight: 400;
   color: var(--muted);
-  letter-spacing: 0.01em;
 }
 
 /* Контейнер правой части шапки */
@@ -213,15 +280,13 @@ button {
   flex: 0 0 auto;
   padding: 7px 13px;
   font-size: 0.85rem;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
-  color: var(--text);
+  color: var(--muted);
   background: var(--bg2);
-  border: 1px solid rgba(217, 164, 65, 0.45);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  box-shadow: 0 0 14px rgba(217, 164, 65, 0.12);
 }
-
 /* Кнопка «Мне повезёт» 🎲 — 40px круг, коричнево-янтарный градиент */
 .lucky-btn {
   display: inline-flex;
