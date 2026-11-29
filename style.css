@@ -7,100 +7,43 @@
    ============================================================ */
 
 :root {
-  /* Системный стек прямого шрифта — используется везде */
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Ретро-палитра (тёмная тема: TG-тёмная и по умолчанию) */
+  --bg: #2b2114;
+  --bg2: #3a2d1b;
+  --card: #44351f;
+  --text: #ece0c6;
+  --muted: #a38f6a;
+  --accent: #8b5a2b;          /* коричневый */
+  --accent2: #c87941;         /* терракота */
+  --gold: #d9a441;            /* янтарь */
+  --line: rgba(107, 68, 35, 0.25);
 
-  /* ===== Тёмная тема (по умолчанию) ===== */
-  --bg: #000000;
-  --bg2: #0d0d0d;
-  --card: #141414;
-  --text: #f5f5f5;
-  --muted: #a3a3a3;
-  --accent: #ffffff;
-  --accent-text: #000000;
-  --gold: #e5e5e5;
-  --line: rgba(255, 255, 255, 0.14);
+  /* Семантические помощники (на базе ретро-палитры) */
+  --price: #d9a441;           /* цена/акцентные цифры на тёмном */
+  --btn-grad: linear-gradient(135deg, #a9713a, #6b4423);
+  --btn-grad-hover: linear-gradient(135deg, #b9834a, #7a522a);
+  --danger: #d96a4a;          /* тёплый терракотовый для ошибок/сброса */
+  --ok: #a3b062;              /* приглушённый оливковый для «В наличии» */
+  --cream: #f7edd6;           /* кремовый текст на коричневом */
 
-  --price: #f5f5f5;
-  --danger: #d4d4d4;
-  --ok: #c9c9c9;
-
-  --btn-bg: var(--accent);
-  --btn-fg: var(--accent-text);
-
-  --card-hover-line: rgba(255, 255, 255, 0.3);
-  --overlay: rgba(0, 0, 0, 0.7);
-  --mark-bg: rgba(255, 255, 255, 0.25);
-  --highlight-bg: rgba(255, 255, 255, 0.12);
-  --fav-bg: rgba(0, 0, 0, 0.55);
-  --chip-counter-bg: rgba(0, 0, 0, 0.12);
-  --focus-ring: rgba(255, 255, 255, 0.1);
-  --shimmer-a: rgba(255, 255, 255, 0.05);
-  --shimmer-b: rgba(255, 255, 255, 0.12);
-  --bg-glow: rgba(255, 255, 255, 0.04);
-
-  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.4);
-  --shadow-card-hover: 0 10px 26px rgba(0, 0, 0, 0.5);
-  --shadow-cta: 0 4px 14px rgba(0, 0, 0, 0.45);
-  --shadow-panel: 0 24px 70px rgba(0, 0, 0, 0.6);
-  --shadow-soft: 0 6px 24px rgba(0, 0, 0, 0.4);
-
-  --radius: 12px;
-  --radius-sm: 10px;
-  --radius-card: 12px;
-  --t-fast: 180ms;
-
-  /* Совместимость с Telegram-темой (значения — по нашей палитре) */
+  /* Telegram-тема (остаётся определённой для совместимости,
+     но визуально приложение всегда в ретро-палитре) */
   --tg-theme-bg-color: var(--bg);
   --tg-theme-secondary-bg-color: var(--bg2);
   --tg-theme-text-color: var(--text);
   --tg-theme-hint-color: var(--muted);
   --tg-theme-button-color: var(--accent);
-  --tg-theme-button-text-color: var(--accent-text);
-  --tg-theme-link-color: var(--text);
+  --tg-theme-button-text-color: var(--cream);
+  --tg-theme-link-color: var(--gold);
   --tg-theme-destructive-text-color: var(--danger);
-}
 
-/* ===== Светлая тема ===== */
-html.light {
-  --bg: #ffffff;
-  --bg2: #f2f2f2;
-  --card: #ffffff;
-  --text: #111111;
-  --muted: #6b6b6b;
-  --accent: #000000;
-  --accent-text: #ffffff;
-  --gold: #111111;
-  --line: rgba(0, 0, 0, 0.12);
-
-  --price: #111111;
-  --danger: #444444;
-  --ok: #555555;
-
-  --card-hover-line: rgba(0, 0, 0, 0.3);
-  --overlay: rgba(0, 0, 0, 0.45);
-  --mark-bg: rgba(0, 0, 0, 0.12);
-  --highlight-bg: rgba(0, 0, 0, 0.08);
-  --fav-bg: rgba(255, 255, 255, 0.78);
-  --chip-counter-bg: rgba(255, 255, 255, 0.22);
-  --focus-ring: rgba(0, 0, 0, 0.08);
-  --shimmer-a: rgba(0, 0, 0, 0.04);
-  --shimmer-b: rgba(0, 0, 0, 0.09);
-  --bg-glow: rgba(0, 0, 0, 0.03);
-
-  --shadow-card: 0 1px 6px rgba(0, 0, 0, 0.08);
-  --shadow-card-hover: 0 8px 20px rgba(0, 0, 0, 0.12);
-  --shadow-cta: 0 4px 12px rgba(0, 0, 0, 0.1);
-  --shadow-panel: 0 20px 60px rgba(0, 0, 0, 0.2);
-  --shadow-soft: 0 6px 20px rgba(0, 0, 0, 0.1);
-
-  --tg-theme-bg-color: #ffffff;
-  --tg-theme-secondary-bg-color: #f2f2f2;
-  --tg-theme-text-color: #111111;
-  --tg-theme-hint-color: #6b6b6b;
-  --tg-theme-button-color: #000000;
-  --tg-theme-button-text-color: #ffffff;
+  --radius: 16px;
+  --radius-sm: 12px;
+  --radius-card: 14px;
+  --shadow-card: 0 2px 12px rgba(80, 50, 20, 0.12), 0 10px 26px rgba(80, 50, 20, 0.10);
+  --shadow-card-hover: 0 6px 18px rgba(80, 50, 20, 0.22), 0 14px 34px rgba(80, 50, 20, 0.16);
+  --shadow-cta: 0 6px 16px rgba(107, 68, 35, 0.35);
+  --t-fast: 180ms;
 }
 
 * {
@@ -111,24 +54,26 @@ html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
   scrollbar-width: thin;
-  scrollbar-color: rgba(128, 128, 128, 0.5) transparent;
+  scrollbar-color: rgba(139, 90, 43, 0.5) transparent;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: var(--font);
-  font-size: 1rem;
-  font-weight: 400;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   line-height: 1.45;
   color: var(--text);
   background-color: var(--bg);
-  background-image: radial-gradient(900px 520px at 82% -12%, var(--bg-glow), transparent 62%);
+  background-image:
+    radial-gradient(900px 520px at 85% -10%, rgba(200, 121, 65, 0.14), transparent 60%),
+    radial-gradient(820px 460px at -10% 20%, rgba(217, 164, 65, 0.10), transparent 60%),
+    radial-gradient(700px 420px at 105% 95%, rgba(139, 90, 43, 0.28), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(139, 90, 43, 0.05) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(90deg, rgba(139, 90, 43, 0.04) 0 1px, transparent 1px 24px);
   background-attachment: fixed;
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
   -webkit-font-smoothing: antialiased;
 }
-
 
 body.has-cart {
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 215px);
@@ -179,75 +124,6 @@ button {
   margin: 0 auto;
   padding: 12px 16px;
   display: flex;
-body {
-  margin: 0;
-  min-height: 100vh;
-  font-family: var(--font);
-  font-size: 1rem;
-  font-weight: 400;
-  line-height: 1.45;
-  color: var(--text);
-  background-color: var(--bg);
-  background-image: radial-gradient(900px 520px at 82% -12%, var(--bg-glow), transparent 62%);
-  background-attachment: fixed;
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
-  -webkit-font-smoothing: antialiased;
-}
-
-/* Нейтральный тонкий скроллбар */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(128, 128, 128, 0.45);
-  border-radius: 999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(160, 160, 160, 0.65);
-}
-
-button {
-  font: inherit;
-  cursor: pointer;
-  border: none;
-  background: none;
-  color: inherit;
-  -webkit-tap-highlight-color: transparent;
-}
-
-h1,
-h2,
-h3,
-h4 {
-  font-family: var(--font);
-  font-weight: 700;
-  font-style: normal;
-}
-
-/* ===== Шапка (липкая) ===== */
-.header {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  border-bottom: 1px solid var(--line);
-  box-shadow: var(--shadow-soft);
-}
-
-.header-inner {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 12px 16px;
-  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -255,17 +131,19 @@ h4 {
 
 .header-titles h1 {
   margin: 0;
-  font-family: var(--font);
-  font-size: 1.45rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.15rem;
   font-weight: 700;
-  color: var(--text);
+  letter-spacing: 0.02em;
+  color: #ecd9ae;
+  text-shadow: 0 2px 14px rgba(80, 50, 20, 0.5), 0 1px 2px rgba(20, 12, 4, 0.6);
 }
 
 .subtitle {
   margin: 2px 0 0;
   font-size: 0.85rem;
-  font-weight: 400;
   color: var(--muted);
+  letter-spacing: 0.01em;
 }
 
 /* Контейнер правой части шапки */
@@ -280,13 +158,15 @@ h4 {
   flex: 0 0 auto;
   padding: 7px 13px;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
-  color: var(--muted);
+  color: var(--text);
   background: var(--bg2);
-  border: 1px solid var(--line);
+  border: 1px solid rgba(217, 164, 65, 0.45);
   border-radius: 999px;
+  box-shadow: 0 0 14px rgba(217, 164, 65, 0.12);
 }
+
 /* Кнопка «Мне повезёт» 🎲 — 40px круг, коричнево-янтарный градиент */
 .lucky-btn {
   display: inline-flex;
@@ -480,273 +360,23 @@ h4 {
   background: rgba(200, 121, 65, 0.15);
   border: 1px solid rgba(200, 121, 65, 0.45);
   border-radius: 999px;
-/* Круглые кнопки шапки: 🔄 📤 🔗 🛒 */
-.header-round-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  font-size: 1.05rem;
-  line-height: 1;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--line);
-  transition: transform var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease;
 }
 
-.header-round-btn:hover {
-  border-color: var(--card-hover-line);
-  background: var(--bg2);
-}
-
-.header-round-btn:active {
-  transform: scale(0.92);
-}
-
-/* Кнопка темы 🌙/☀️ — 36px круг, вторичная */
-.theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  font-size: 1.05rem;
-  line-height: 1;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--line);
-  transition: transform var(--t-fast) ease, border-color var(--t-fast) ease, background var(--t-fast) ease;
-}
-
-.theme-toggle:hover {
-  border-color: var(--card-hover-line);
-  background: var(--bg2);
-}
-
-.theme-toggle:active {
-  transform: scale(0.92);
-}
-
-/* Кнопка корзины 🛒 со счётчиком-бейджем */
-.cart-btn {
-  position: relative;
-}
-
-.cart-badge {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.7rem;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--accent-text);
-  background: var(--accent);
-  border: 1px solid var(--bg);
-  border-radius: 999px;
-}
-
-/* ===== Контент ===== */
-.main {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 16px 16px 0;
-}
-
-/* Поиск и фильтры */
-.search-section {
-  margin-bottom: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.search-row {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.search-wrap {
-  position: relative;
-  min-width: 0;
-  flex: 1;
-}
-
-.search-input {
-  width: 100%;
-  padding: 14px 46px 14px 18px;
-  font-size: 1rem;
-  font-weight: 400;
-  color: var(--text);
-  background: var(--bg2);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  outline: none;
-  transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease;
-}
-
-.search-input::placeholder {
-  color: var(--muted);
-}
-
-.search-input:focus {
-  border-color: var(--card-hover-line);
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-.search-clear {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  transform: translateY(-50%);
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.85rem;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--muted);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  transition: background var(--t-fast) ease, transform var(--t-fast) ease, color var(--t-fast) ease;
-}
-
-.search-clear:active {
-  transform: translateY(-50%) scale(0.9);
-  color: var(--text);
-  background: var(--bg2);
-}
-
-.reset-wrap {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  min-width: 0;
-}
-
-.reset-btn {
-  flex: 0 0 auto;
-  padding: 0 14px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  transition: color var(--t-fast) ease, border-color var(--t-fast) ease, transform var(--t-fast) ease;
-}
-
-.reset-btn:hover {
-  color: var(--text);
-  border-color: var(--card-hover-line);
-}
-
-.reset-btn:active {
-  transform: scale(0.96);
-}
-
-/* Чипы категорий и брендов */
-.chips {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 4px 2px 4px;
-  scrollbar-width: none;
-}
-
-.chips::-webkit-scrollbar {
-  display: none;
-}
-
-.chips2 {
-  margin-top: -6px;
-}
-
-.chip {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  padding: 9px 16px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  transition: color var(--t-fast) ease, background var(--t-fast) ease,
-    border-color var(--t-fast) ease, transform var(--t-fast) ease;
-}
-
-.chip:active {
-  transform: scale(0.95);
-}
-
-.chip.active {
-  color: var(--accent-text);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-/* Чип «Избранное» со счётчиком */
-.fav-chip .chip-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 19px;
-  height: 19px;
-  margin-left: 6px;
-  padding: 0 5px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-
-.chip.active.fav-chip .chip-num {
-  color: inherit;
-  background: var(--chip-counter-bg);
+.chip.active.fav-chip .chip-badge {
+  color: #f7edd6;
+  background: rgba(247, 237, 214, 0.22);
   border-color: transparent;
 }
 
-/* Счётчик записей на чипе категории */
-.chip-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 19px;
-  height: 19px;
-  margin-left: 6px;
-  padding: 0 5px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-
-.chip.active .chip-count {
-  color: inherit;
-  background: var(--chip-counter-bg);
+/* Тоггл-чипы («В наличии» / «Verified») */
+.toggle-chip.active {
+  color: #f7edd6;
+  background: linear-gradient(135deg, #a9713a, #6b4423);
   border-color: transparent;
+  box-shadow: 0 0 16px rgba(217, 164, 65, 0.28), 0 4px 14px rgba(80, 50, 20, 0.35);
 }
 
-/* ===== Сетка карточек брендов: мобильное 2, планшет 3, десктоп 4 ===== */
+/* ===== Сетка карточек: мобильное 2, планшет 3, десктоп 4 ===== */
 .catalog {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -766,49 +396,6 @@ h4 {
   }
 }
 
-/* Прокрутка к каталогу с учётом липкой шапки */
-#catalog {
-  scroll-margin-top: 84px;
-}
-
-/* ===== Скелетон первой загрузки ===== */
-.skeleton {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
-}
-
-.skeleton[hidden] {
-  display: none;
-}
-
-@media (min-width: 640px) {
-  .skeleton {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-  }
-}
-
-@media (min-width: 1024px) {
-  .skeleton {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
-.skeleton-card {
-  height: 210px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--line);
-  background-color: var(--bg2);
-  background-image: linear-gradient(100deg, var(--shimmer-a) 30%, var(--shimmer-b) 50%, var(--shimmer-a) 70%);
-  background-size: 220% 100%;
-  animation: skeleton-shimmer 1.4s ease-in-out infinite;
-}
-
-@keyframes skeleton-shimmer {
-  0% { background-position: 130% 0; }
-  100% { background-position: -30% 0; }
-   }
 /* ===== Карточка товара ===== */
 .card {
   position: relative;
